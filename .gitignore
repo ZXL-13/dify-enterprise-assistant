@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# 环境变量（只提交 .env.example）
+.env
+.env.*
+!.env.example
+
+# 运行期数据（SQLite）
+data/*.db
+data/*.db-journal
+*.sqlite
+*.sqlite3
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store

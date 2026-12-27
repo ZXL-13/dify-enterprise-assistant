@@ -1,0 +1,87 @@
+app:
+  name: 企业智能体助手
+  description: 员工服务助手：人事制度 / IT 支持 / 财务报销 / 行政服务 / 通用问答
+kind: workflow
+workflow:
+  graph:
+    nodes:
+      - id: start
+        type: start
+        title: 开始
+        next: classify
+
+      - id: classify
+        type: question-classifier
+        title: 问题分类（关键词规则分类器）
+        query: "{{start.query}}"
+        default: general
+        classes:
+          - id: hr
+            name: 人事制度
+            keywords: [请假, 年假, 病假, 事假, 调休, 考勤, 打卡, 迟到, 工资, 社保, 公积金, 试用期, 转正, 入职, 离职, 体检, 商保, 劳动合同]
+          - id: it
+            name: IT 支持
+            keywords: [VPN, 密码, 邮箱, 打印机, 网络, Wi-Fi, wifi, 电脑, 笔记本, 软件, 账号, 蓝屏, 投屏, 设备, 报修, 分机, 远程]
+          - id: finance
+            name: 财务报销
+            keywords: [报销, 发票, 差旅, 住宿, 餐补, 借款, 备用金, 打款, 付款, 预算, 出差, 冲账, 抬头, 税号]
+          - id: admin
+            name: 行政服务
+            keywords: [会议室, 工卡, 门禁, 访客, 快递, 办公用品, 前台]
+          - id: general
+            name: 通用问答
+            keywords: []
+        next: retrieve
+
+      - id: retrieve
+        type: knowledge-retrieval
+        title: 知识库检索（按分类过滤）
+        dataset: enterprise_kb
+        query: "{{start.query}}"
+        category: "{{classify.category}}"
+        top_k: 3
+        next: check
+
+      - id: check
+        type: if-else
+        title: 是否检索到足够可信的依据
+        conditions:
+          - variable: "{{retrieve.top_score}}"
+            operator: ">="
+            value: 1.0
+        then: generate
+        else: fallback
+
+      - id: generate
+        type: llm
+        title: 依据知识库生成回答
+        system: 你是企业智能体助手。请仅依据提供的参考资料简洁、准确地回答员工问题，不要编造制度条款；参考资料没有覆盖的内容请明确说明没查到。
+        prompt: |
+          员工问题：{{start.query}}
+          问题分类：{{classify.category_name}}
+          参考资料：
+          {{retrieve.context}}
+        next: final
+
+      - id: fallback
+        type: llm
+        title: 无依据兜底回答
+        system: 你是企业智能体助手。知识库没有答案时要坦诚说明，并引导员工找对的人。
+        prompt: |
+          员工问题：{{start.query}}
+          问题分类：{{classify.category_name}}
+          知识库没有检索到依据，请礼貌说明没查到，并建议联系对应部门（人事问题找 HRBP，IT 问题找 IT 服务台，财务问题找财务共享中心，行政问题找前台）。
+        next: final
+
+      - id: final
+        type: answer
+        title: 输出回答
+        answer: |
+          {{generate.text}}{{fallback.text}}
+
+          {{retrieve.sources}}
+        next: end
+
+      - id: end
+        type: end
+        title: 结束
